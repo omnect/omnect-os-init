@@ -185,10 +185,12 @@ scp -O image.wic.xz omnect@<target-ip>:wic.xz
 Use the bmap file the Yocto build creates next to the image
 (`<image>.wic.bmap`), or the one omnect-cli 0.29.0 or later keeps up to date
 with `-b` when it changes the image. The init writes only the blocks the bmap
-file lists; all other blocks keep their old data. A bmap created with `bmaptool create` from a
-decompressed image lists no blocks that hold only zeros, because `xz -d` and
-`xzcat` write a sparse file. Old data then stays in those blocks, e.g. old
-ext4 journal blocks that a mount after a power cut can replay.
+file lists; all other blocks keep their old data. A bmap created with
+`bmaptool create` from a decompressed image lists no blocks that hold only
+zeros, because `xz -d` and `xzcat` write a sparse file. Old data then stays in
+those blocks, e.g. old ext4 journal blocks that a mount after a power cut can
+replay, or the old end of a U-Boot environment copy, which then fails its CRC
+check.
 
 - The initramfs has no SFTP server, and OpenSSH 9.0 and later uses SFTP by
   default, so pass `-O` (legacy SCP protocol).
