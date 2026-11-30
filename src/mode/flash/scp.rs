@@ -18,7 +18,7 @@ use crate::bootloader::sync_filesystems;
 use crate::config::{BuildConstant, build};
 use crate::error::FlashError;
 use crate::mode::flash::bmap::{self, Bmap, Destination, Source};
-use crate::mode::flash::rawio::{self, ByteRange, kb_to_bytes};
+use crate::mode::flash::rawio;
 #[cfg(feature = "grub")]
 use crate::mode::flash::{efi, layout_partition};
 use crate::mode::flash::{net, partly_written, unmount};
@@ -46,16 +46,12 @@ pub(crate) struct ScpCtx<'a> {
 }
 
 struct BuildConstants {
-    boot_start: Option<u64>,
-    boot_size: Option<u64>,
     omnect_user_id: Option<u64>,
 }
 
 impl BuildConstants {
     fn from_build() -> Self {
         Self {
-            boot_start: build::BOOT_START,
-            boot_size: build::BOOT_SIZE,
             omnect_user_id: build::OMNECT_USER_ID,
         }
     }
@@ -63,27 +59,10 @@ impl BuildConstants {
 
 #[derive(Debug, PartialEq, Eq)]
 struct Constants {
-    head_bytes: u64,
     omnect_user_id: u32,
 }
 
-/// The disk head: everything up to the end of the boot partition.
-fn head_kib(boot_start: Option<u64>, boot_size: Option<u64>) -> Result<u64, FlashError> {
-    let start = boot_start.ok_or(FlashError::MissingBuildConstant(BuildConstant::BootStart))?;
-    let size = boot_size.ok_or(FlashError::MissingBuildConstant(BuildConstant::BootSize))?;
-    start
-        .checked_add(size)
-        .ok_or_else(|| FlashError::InvalidBuildConstant {
-            name: BuildConstant::BootSize,
-            reason: format!("{start} KB + {size} KB does not fit a KB count"),
-        })
-}
-
 fn required_constants(raw: &BuildConstants) -> Result<Constants, FlashError> {
-    let head_bytes = kb_to_bytes(
-        head_kib(raw.boot_start, raw.boot_size)?,
-        BuildConstant::BootSize,
-    )?;
     let id = raw.omnect_user_id.ok_or(FlashError::MissingBuildConstant(
         BuildConstant::OmnectUserId,
     ))?;
@@ -91,10 +70,7 @@ fn required_constants(raw: &BuildConstants) -> Result<Constants, FlashError> {
         name: BuildConstant::OmnectUserId,
         reason: format!("{id} does not fit a user id"),
     })?;
-    Ok(Constants {
-        head_bytes,
-        omnect_user_id,
-    })
+    Ok(Constants { omnect_user_id })
 }
 
 fn bmap_instruction(ip: Ipv4Addr) -> String {
@@ -201,7 +177,6 @@ trait ScpOps {
         source: &Source<'_>,
         destination: &Destination<'_>,
     ) -> Result<(), FlashError>;
-    fn zero_range(&mut self, dst: &Path, range: &ByteRange) -> Result<(), FlashError>;
     fn remove(&mut self, path: &Path);
     fn remove_fifo(&mut self, path: &Path);
     fn reread_table(&mut self, disk: &Path) -> Result<(), FlashError>;
@@ -256,10 +231,6 @@ impl ScpOps for RealScpOps {
         destination: &Destination<'_>,
     ) -> Result<(), FlashError> {
         bmap::copy(bmap, source, destination)
-    }
-
-    fn zero_range(&mut self, dst: &Path, range: &ByteRange) -> Result<(), FlashError> {
-        rawio::zero_range(dst, range)
     }
 
     fn remove(&mut self, path: &Path) {
@@ -321,10 +292,6 @@ fn scp_with(
     #[cfg(feature = "grub")]
     let boot_partition = layout_partition(ctx.layout, PartitionName::Boot)?;
     let upload = Upload::in_home();
-    let head = ByteRange {
-        offset: 0,
-        len: constants.head_bytes,
-    };
 
     log::info!(
         "flash mode 2: flashing {} with an image pushed in over scp",
@@ -341,7 +308,7 @@ fn scp_with(
     // disk unbootable, can be repaired by a new upload as long as the device
     // stays powered.
     let mut disk_written = false;
-    while let Err(e) = flash_once(ops, &upload, disk, &head, ip) {
+    while let Err(e) = flash_once(ops, &upload, disk, ip) {
         log::error!("{e}");
         disk_written |= matches!(e, FlashError::DiskPartlyWritten { .. });
         ops.tell_operator("flash failed, asking for the bmap and the image again");
@@ -378,7 +345,6 @@ fn flash_once(
     ops: &mut dyn ScpOps,
     upload: &Upload,
     disk: &Path,
-    head: &ByteRange,
     ip: Ipv4Addr,
 ) -> Result<(), FlashError> {
     ops.tell_operator(&bmap_instruction(ip));
@@ -419,21 +385,7 @@ fn flash_once(
         disk.display()
     );
     ops.bmap_copy(&map, &source, &Destination::Device(disk))
-        .map_err(|e| partly_written(disk, e))?;
-
-    // Only mapped blocks are written, so bytes of the old image in the rest
-    // of the head would survive the flash.
-    for range in map.unmapped(head) {
-        log::info!(
-            "zeroing {} bytes at {} of {}",
-            range.len,
-            range.offset,
-            disk.display()
-        );
-        ops.zero_range(disk, &range)
-            .map_err(|e| partly_written(disk, e))?;
-    }
-    Ok(())
+        .map_err(|e| partly_written(disk, e))
 }
 
 #[cfg(test)]
@@ -445,59 +397,17 @@ mod tests {
 
     const IP: Ipv4Addr = Ipv4Addr::new(192, 168, 0, 7);
 
-    #[test]
-    fn the_head_reaches_the_end_of_the_boot_partition() {
-        assert_eq!(head_kib(Some(4096), Some(40960)).unwrap(), 45056);
-    }
-
-    #[test]
-    fn the_head_needs_boot_start_and_boot_size() {
-        assert!(matches!(
-            head_kib(None, Some(40960)),
-            Err(FlashError::MissingBuildConstant(BuildConstant::BootStart))
-        ));
-        assert!(matches!(
-            head_kib(Some(4096), None),
-            Err(FlashError::MissingBuildConstant(BuildConstant::BootSize))
-        ));
-    }
-
-    #[test]
-    fn a_head_that_overflows_is_refused() {
-        assert!(matches!(
-            head_kib(Some(u64::MAX), Some(1)),
-            Err(FlashError::InvalidBuildConstant {
-                name: BuildConstant::BootSize,
-                ..
-            })
-        ));
-        let raw = BuildConstants {
-            boot_start: Some(u64::MAX / 2),
-            ..raw_constants()
-        };
-        assert!(matches!(
-            required_constants(&raw),
-            Err(FlashError::InvalidBuildConstant {
-                name: BuildConstant::BootSize,
-                ..
-            })
-        ));
-    }
-
     fn raw_constants() -> BuildConstants {
         BuildConstants {
-            boot_start: Some(4096),
-            boot_size: Some(40960),
             omnect_user_id: Some(1000),
         }
     }
 
     #[test]
-    fn the_constants_are_scaled_to_bytes_and_a_user_id() {
+    fn the_constants_give_the_omnect_user_id() {
         assert_eq!(
             required_constants(&raw_constants()).unwrap(),
             Constants {
-                head_bytes: 46_137_344,
                 omnect_user_id: 1000,
             }
         );
@@ -507,7 +417,6 @@ mod tests {
     fn the_omnect_user_id_is_required() {
         let raw = BuildConstants {
             omnect_user_id: None,
-            ..raw_constants()
         };
         assert!(matches!(
             required_constants(&raw),
@@ -521,7 +430,6 @@ mod tests {
     fn an_omnect_user_id_beyond_u32_is_refused() {
         let raw = BuildConstants {
             omnect_user_id: Some(u64::from(u32::MAX) + 1),
-            ..raw_constants()
         };
         assert!(matches!(
             required_constants(&raw),
@@ -793,15 +701,6 @@ mod tests {
             ))
         }
 
-        fn zero_range(&mut self, dst: &Path, range: &ByteRange) -> Result<(), FlashError> {
-            self.record(format!(
-                "zero {}@{} len {}",
-                dst.display(),
-                range.offset,
-                range.len
-            ))
-        }
-
         fn remove(&mut self, path: &Path) {
             self.calls.push(format!("remove {}", path.display()));
         }
@@ -866,7 +765,7 @@ mod tests {
         ]
     }
 
-    /// One upload and flash, up to and including the zeroed head.
+    /// One upload and flash.
     fn attempt_calls() -> Vec<String> {
         let mut calls = vec![
             "tell please run: scp -O <bmap-file> omnect@192.168.0.7:wic.bmap".to_string(),
@@ -882,13 +781,6 @@ mod tests {
         ]);
         #[cfg(feature = "flash-mode-2-direct")]
         calls.push("bmap /home/omnect/wic.xz to /dev/sda".to_string());
-        // The head minus the blocks 0-1, 5, 9-11 and 20 that the fixture maps.
-        calls.extend([
-            "zero /dev/sda@8192 len 12288".to_string(),
-            "zero /dev/sda@24576 len 12288".to_string(),
-            "zero /dev/sda@49152 len 32768".to_string(),
-            "zero /dev/sda@82020 len 46055324".to_string(),
-        ]);
         calls
     }
 
@@ -907,7 +799,7 @@ mod tests {
     }
 
     /// The operator is asked for the image only after the bmap passed its
-    /// checks, and the head is zeroed only after the flash.
+    /// checks.
     #[test]
     fn mode_2_runs_its_steps_in_order() {
         let (result, calls) = run_recorded(&raw_constants(), Vec::new());
@@ -920,24 +812,12 @@ mod tests {
 
     #[test]
     fn a_missing_constant_stops_mode_2_before_anything_is_touched() {
-        for raw in [
-            BuildConstants {
-                boot_start: None,
-                ..raw_constants()
-            },
-            BuildConstants {
-                boot_size: None,
-                ..raw_constants()
-            },
-            BuildConstants {
-                omnect_user_id: None,
-                ..raw_constants()
-            },
-        ] {
-            let (result, calls) = run_recorded(&raw, Vec::new());
-            assert!(matches!(result, Err(FlashError::MissingBuildConstant(_))));
-            assert!(calls.is_empty(), "touched: {calls:?}");
-        }
+        let raw = BuildConstants {
+            omnect_user_id: None,
+        };
+        let (result, calls) = run_recorded(&raw, Vec::new());
+        assert!(matches!(result, Err(FlashError::MissingBuildConstant(_))));
+        assert!(calls.is_empty(), "touched: {calls:?}");
     }
 
     #[test]
@@ -984,7 +864,7 @@ mod tests {
     #[test]
     fn a_failed_attempt_asks_for_bmap_and_image_again() {
         // Without the verify pass, the copy from the FIFO is the flash pass.
-        let mut steps = vec!["read bmap", "bmap /home/omnect/wic.xz", "zero"];
+        let mut steps = vec!["read bmap", "bmap /home/omnect/wic.xz"];
         if !cfg!(feature = "flash-mode-2-direct") {
             steps.push(FLASH_PASS);
         }
@@ -1023,7 +903,7 @@ mod tests {
 
     #[test]
     fn a_failed_fifo_after_a_failed_attempt_stops_mode_2() {
-        let mut steps = vec![("read bmap", false), ("zero", true), (FLASH_PASS, true)];
+        let mut steps = vec![("read bmap", false), (FLASH_PASS, true)];
         if !cfg!(feature = "flash-mode-2-direct") {
             steps.push(("bmap /home/omnect/wic.xz", false));
         }
@@ -1087,9 +967,7 @@ mod tests {
         );
         assert!(keeps_log(&result), "{result:?}");
         assert!(
-            !calls
-                .iter()
-                .any(|call| call.starts_with("zero") || call.ends_with(FLASH_PASS)),
+            !calls.iter().any(|call| call.ends_with(FLASH_PASS)),
             "got {calls:?}"
         );
         let size = calls.iter().position(|call| call == "size of /dev/sda");

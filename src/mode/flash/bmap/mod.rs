@@ -66,34 +66,6 @@ impl Bmap {
     pub(crate) fn image_size(&self) -> u64 {
         self.image_size
     }
-
-    /// The parts of `area` that no range of the image writes.
-    pub(crate) fn unmapped(&self, area: &ByteRange) -> Vec<ByteRange> {
-        let area_end = area.offset.saturating_add(area.len);
-        let mut gaps = Vec::new();
-        let mut cursor = area.offset;
-        for range in &self.ranges {
-            let start = range.bytes.offset;
-            let end = start + range.bytes.len;
-            if start >= area_end {
-                break;
-            }
-            if start > cursor {
-                gaps.push(ByteRange {
-                    offset: cursor,
-                    len: start - cursor,
-                });
-            }
-            cursor = cursor.max(end);
-        }
-        if cursor < area_end {
-            gaps.push(ByteRange {
-                offset: cursor,
-                len: area_end - cursor,
-            });
-        }
-        gaps
-    }
 }
 
 pub(crate) fn read(path: &Path) -> Result<Bmap, FlashError> {
@@ -184,44 +156,8 @@ mod tests {
     use crate::mode::flash::bmap::test_support::{
         BLOCK_SIZE, FIXTURE_BMAP, FIXTURE_SHA256, FIXTURE_XZ,
     };
-    use crate::mode::flash::rawio::zero_range;
     use sha2::{Digest, Sha256};
     use std::fs;
-
-    fn bmap_of(ranges: &[(u64, u64)]) -> Bmap {
-        Bmap {
-            image_size: u64::MAX,
-            ranges: ranges
-                .iter()
-                .map(|&(offset, len)| MappedRange {
-                    bytes: ByteRange { offset, len },
-                    sha256: [0; SHA256_LEN],
-                })
-                .collect(),
-        }
-    }
-
-    fn gaps(bmap: &Bmap, offset: u64, len: u64) -> Vec<(u64, u64)> {
-        bmap.unmapped(&ByteRange { offset, len })
-            .into_iter()
-            .map(|r| (r.offset, r.len))
-            .collect()
-    }
-
-    #[test]
-    fn the_unmapped_parts_of_an_area_are_the_gaps_between_ranges() {
-        let bmap = bmap_of(&[(10, 10), (20, 5), (40, 20)]);
-        assert_eq!(gaps(&bmap, 0, 100), [(0, 10), (25, 15), (60, 40)]);
-        assert_eq!(
-            gaps(&bmap, 0, 50),
-            [(0, 10), (25, 15)],
-            "range crosses the end"
-        );
-        assert_eq!(gaps(&bmap, 12, 5), [], "inside one range");
-        assert_eq!(gaps(&bmap, 0, 5), [(0, 5)], "before every range");
-        assert!(gaps(&bmap_of(&[]), 0, 7) == [(0, 7)], "no ranges");
-        assert_eq!(gaps(&bmap, 0, 0), [], "empty area");
-    }
 
     #[test]
     fn a_bmap_file_that_is_not_xml_is_invalid() {
@@ -257,7 +193,7 @@ mod tests {
     }
 
     #[test]
-    fn flashing_the_bmaptool_fixture_and_zeroing_the_rest_gives_the_image() {
+    fn flashing_the_bmaptool_fixture_writes_only_the_mapped_blocks() {
         let dir = tempfile::tempdir().unwrap();
         let bmap = Bmap::parse(FIXTURE_BMAP).unwrap();
         let source = dir.path().join("wic.xz");
@@ -274,28 +210,21 @@ mod tests {
         );
 
         copy(&bmap, &Source::Raw(&decoded), &Destination::Device(&disk)).unwrap();
+        let image = fs::read(&decoded).unwrap();
         let written = fs::read(&disk).unwrap();
+        for range in &bmap.ranges {
+            let start = usize::try_from(range.bytes.offset).unwrap();
+            let end = start + usize::try_from(range.bytes.len).unwrap();
+            assert_eq!(written[start..end], image[start..end], "{range:?}");
+        }
         let block = usize::try_from(BLOCK_SIZE).unwrap();
         assert!(
             written[2 * block..5 * block].iter().all(|&b| b == 0xa5),
             "unmapped blocks keep the old data"
         );
-
-        let all = ByteRange {
-            offset: 0,
-            len: bmap.image_size,
-        };
-        for gap in bmap.unmapped(&all) {
-            zero_range(&disk, &gap).unwrap();
-        }
-        let flashed = fs::read(&disk).unwrap();
         let image_len = usize::try_from(bmap.image_size).unwrap();
-        assert_eq!(
-            hex::encode(Sha256::digest(&flashed[..image_len])),
-            FIXTURE_SHA256
-        );
         assert!(
-            flashed[image_len..].iter().all(|&b| b == 0xa5),
+            written[image_len..].iter().all(|&b| b == 0xa5),
             "behind the image"
         );
     }
