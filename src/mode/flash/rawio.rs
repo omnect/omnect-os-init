@@ -1,20 +1,18 @@
 //! Raw byte-range writes to block devices and files.
 
 use std::fs::{File, OpenOptions};
-#[cfg(any(feature = "flash-mode-1", feature = "flash-mode-2"))]
-use std::io::Write;
 #[cfg(feature = "flash-mode-1")]
-use std::io::{ErrorKind, Read};
+use std::io::{ErrorKind, Read, Write};
 use std::io::{Seek, SeekFrom};
 #[cfg(feature = "flash-mode-network")]
 use std::os::fd::AsRawFd;
 use std::path::Path;
 
-#[cfg(any(feature = "flash-mode-1", feature = "flash-mode-2"))]
+#[cfg(feature = "flash-mode-1")]
 use crate::config::BuildConstant;
 use crate::error::FlashError;
 
-#[cfg(any(feature = "flash-mode-1", feature = "flash-mode-2"))]
+#[cfg(feature = "flash-mode-1")]
 /// Bytes per KiB. Build-time offsets and sizes are KB-valued; block devices
 /// are addressed in bytes.
 pub const KIB: u64 = 1024;
@@ -43,7 +41,7 @@ pub(crate) fn chunk_len(left: u64, buf_len: usize) -> usize {
     usize::try_from(left).map_or(buf_len, |left| left.min(buf_len))
 }
 
-#[cfg(any(feature = "flash-mode-1", feature = "flash-mode-2"))]
+#[cfg(feature = "flash-mode-1")]
 pub fn kb_to_bytes(kb: u64, name: BuildConstant) -> Result<u64, FlashError> {
     kb.checked_mul(KIB)
         .ok_or_else(|| FlashError::InvalidBuildConstant {
@@ -144,29 +142,6 @@ pub fn copy_range(
 /// instead of creating a regular file that makes the write look done.
 pub(crate) fn open_existing_for_write(path: &Path) -> std::io::Result<File> {
     OpenOptions::new().write(true).open(path)
-}
-
-#[cfg(feature = "flash-mode-2")]
-pub fn zero_range(dst: &Path, range: &ByteRange) -> Result<(), FlashError> {
-    let io_failed = |source| FlashError::PathIo {
-        path: dst.to_path_buf(),
-        source,
-    };
-
-    let mut dst_file = open_existing_for_write(dst).map_err(io_failed)?;
-    dst_file
-        .seek(SeekFrom::Start(range.offset))
-        .map_err(io_failed)?;
-
-    let buf = vec![0u8; COPY_BUFFER_SIZE];
-    let mut left = range.len;
-    while left > 0 {
-        let chunk = chunk_len(left, buf.len());
-        dst_file.write_all(&buf[..chunk]).map_err(io_failed)?;
-        left -= chunk as u64;
-    }
-
-    dst_file.sync_all().map_err(io_failed)
 }
 
 #[cfg(feature = "flash-mode-network")]
@@ -295,45 +270,6 @@ mod tests {
     fn copy_range_fails_when_the_source_is_missing() {
         let dst = file_with(b"....");
         assert!(copy_range(Path::new("/nonexistent/src"), 0, dst.path(), 0, Some(1)).is_err());
-    }
-
-    #[cfg(feature = "flash-mode-2")]
-    #[test]
-    fn zero_range_zeroes_exactly_the_asked_range() {
-        let dst = file_with(b"xxxxxxxxxx");
-        zero_range(dst.path(), &ByteRange { offset: 3, len: 4 }).unwrap();
-        assert_eq!(std::fs::read(dst.path()).unwrap(), b"xxx\0\0\0\0xxx");
-    }
-
-    #[cfg(feature = "flash-mode-2")]
-    #[test]
-    fn zero_range_zeroes_across_several_buffer_chunks() {
-        const TAIL: usize = 10;
-        let len = 2 * COPY_BUFFER_SIZE + 1;
-        let dst = file_with(&vec![0xff; len + 2 * TAIL]);
-
-        zero_range(
-            dst.path(),
-            &ByteRange {
-                offset: 1,
-                len: len as u64,
-            },
-        )
-        .unwrap();
-
-        let out = std::fs::read(dst.path()).unwrap();
-        assert_eq!(out[0], 0xff);
-        assert!(out[1..=len].iter().all(|&b| b == 0));
-        assert!(out[len + 1..].iter().all(|&b| b == 0xff));
-    }
-
-    #[cfg(feature = "flash-mode-2")]
-    #[test]
-    fn zero_range_does_not_create_a_missing_destination() {
-        let dir = tempfile::tempdir().unwrap();
-        let dst = dir.path().join("sdz");
-        assert!(zero_range(&dst, &ByteRange { offset: 0, len: 1 }).is_err());
-        assert!(!dst.exists());
     }
 
     #[cfg(feature = "flash-mode-network")]

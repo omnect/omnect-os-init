@@ -286,8 +286,6 @@ value that is not a number is ignored with a cargo warning.
 | `OMNECT_PART_SIZE_UBOOT_ENV` | `UBOOT_ENV_SIZE` | KiB | `flash-mode-1` with `uboot` |
 | `OMNECT_PART_SIZE_DATA` | `DATA_SIZE` | KiB | `flash-mode-1` |
 | `BOOTLOADER_SEEK` | `BOOTLOADER_START` | KiB | `flash-mode-1`, optional |
-| `OMNECT_PART_OFFSET_BOOT` | `BOOT_START` | KiB | `flash-mode-2` |
-| `OMNECT_PART_SIZE_BOOT` | `BOOT_SIZE` | KiB | `flash-mode-2` |
 | `OMNECT_USER_ID` | `OMNECT_USER_ID` | uid and gid of the `omnect` user | `flash-mode-2` |
 
 ## Runtime Dependencies
