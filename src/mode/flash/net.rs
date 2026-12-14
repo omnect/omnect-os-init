@@ -16,12 +16,11 @@ use crate::error::FlashError;
 #[cfg(feature = "flash-mode-2")]
 use crate::filesystem::{FsType, MountOptions, MountPoint, is_path_mounted, mount};
 use crate::mode::flash::run_inherited;
+#[cfg(feature = "flash-mode-2")]
+use crate::runtime_deps::DROPBEAR_CMD;
+use crate::runtime_deps::{DHCPCD_CMD, IP_CMD};
 
 const FLASH_INTERFACE: &str = "eth0";
-const IP_CMD: &str = "/sbin/ip";
-const DHCPCD_CMD: &str = "/sbin/dhcpcd";
-#[cfg(feature = "flash-mode-2")]
-const DROPBEAR_CMD: &str = "/sbin/dropbear";
 #[cfg(feature = "flash-mode-2")]
 const DROPBEAR_GENERATE_HOSTKEY_FLAG: &str = "-R";
 #[cfg(feature = "flash-mode-2")]

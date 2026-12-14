@@ -37,11 +37,15 @@ use crate::partition::layout::{
     PARTITION_NUM_FACTORY, PARTITION_NUM_ROOT_A, PARTITION_NUM_ROOT_B,
 };
 use crate::partition::{PartitionLayout, PartitionName};
+use crate::runtime_deps::E2IMAGE_CMD;
+#[cfg(feature = "uboot")]
+use crate::runtime_deps::UBOOT_ENV_SOURCE;
+#[cfg(feature = "grub")]
+use crate::runtime_deps::{FATLABEL_CMD, GRUBENV_SOURCE};
 
 const DEST_DEVICE_WAIT: Duration = Duration::from_secs(30);
 const DEST_DEVICE_POLL_INTERVAL: Duration = Duration::from_secs(1);
 
-const E2IMAGE_CMD: &str = "/sbin/e2image";
 const E2IMAGE_RAW_FLAG: &str = "-ra";
 const E2IMAGE_PROGRESS_FLAG: &str = "-p";
 const E2IMAGE_READ_CHUNK: usize = 4096;
@@ -53,17 +57,10 @@ const DATA_PARTITION_LABEL: &str = "data";
 const ETC_PARTITION_LABEL: &str = "etc";
 
 #[cfg(feature = "grub")]
-const GRUBENV_SOURCE: &str = "/etc/omnect/grubenv.in";
-#[cfg(feature = "grub")]
 const GRUBENV_TARGET: &str = "EFI/BOOT/grubenv";
-
-#[cfg(feature = "uboot")]
-const UBOOT_ENV_SOURCE: &str = "/etc/omnect/uboot-env.bin";
 
 #[cfg(feature = "gpt")]
 const URANDOM_PATH: &str = "/dev/urandom";
-#[cfg(feature = "grub")]
-const FATLABEL_CMD: &str = "/usr/sbin/fatlabel";
 #[cfg(feature = "grub")]
 const FATLABEL_NEW_VOLUME_ID_ARGS: [&str; 2] = ["-i", "-r"];
 #[cfg(feature = "grub")]

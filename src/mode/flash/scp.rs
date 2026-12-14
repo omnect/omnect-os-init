@@ -25,8 +25,8 @@ use crate::mode::flash::{net, partly_written, unmount};
 use crate::partition::PartitionLayout;
 #[cfg(feature = "grub")]
 use crate::partition::PartitionName;
+use crate::runtime_deps::OMNECT_HOME;
 
-const OMNECT_HOME: &str = "/home/omnect";
 const OMNECT_USER: &str = "omnect";
 const WIC_FIFO_NAME: &str = "wic.xz";
 const WIC_BMAP_NAME: &str = "wic.bmap";

@@ -13,8 +13,8 @@ use crate::error::{FlashError, PartitionTableOperation};
 #[cfg(feature = "dos")]
 use crate::partition::layout::PARTITION_NUM_EXTENDED;
 use crate::partition::layout::{PARTITION_NUM_DATA, partition_suffix};
+use crate::runtime_deps::SFDISK_CMD;
 
-const SFDISK_CMD: &str = "/sbin/sfdisk";
 const SFDISK_DUMP_FLAG: &str = "-d";
 #[cfg(feature = "gpt")]
 const SFDISK_PART_UUID_FLAG: &str = "--part-uuid";

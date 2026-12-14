@@ -7,9 +7,14 @@ use std::process;
 use std::thread;
 use std::time::Duration;
 
-use log::{error, info, warn};
+#[cfg(not(feature = "release-image"))]
+use log::warn;
+use log::{error, info};
 
+#[cfg(not(feature = "release-image"))]
+use omnect_os_init::BASH_CMD;
 use omnect_os_init::{
+    SH_CMD,
     error::InitramfsError,
     logging::{KmsgLogger, log_fatal},
     mount_essential_filesystems,
@@ -18,8 +23,6 @@ use omnect_os_init::{
 
 /// Sleep duration for fatal error loop (seconds)
 const FATAL_ERROR_SLEEP_SECS: u64 = 60;
-const BASH_CMD: &str = "/bin/bash";
-const SH_CMD: &str = "/bin/sh";
 
 fn main() {
     // Compile-time image-type discriminator. Read first, before any fallible
@@ -146,25 +149,28 @@ fn spawn_emergency_shell() -> ! {
 /// Debug shell invoked after a fatal error on a non-release image.
 ///
 /// Respawns on exit (PID 1 must never return to the kernel) and falls
-/// back to `sh` when `bash` is unavailable.
+/// back to `sh` when `bash` is unavailable. A release image has no `bash`,
+/// so its build runs `sh` only.
 fn spawn_debug_shell() -> ! {
     loop {
-        let status = process::Command::new(BASH_CMD)
+        #[cfg(not(feature = "release-image"))]
+        match process::Command::new(BASH_CMD)
             .arg("--init-file")
             .arg("/dev/null")
-            .status();
+            .status()
+        {
+            Ok(_) => {
+                info!("debug shell exited — respawning");
+                continue;
+            }
+            Err(e) => warn!("bash unavailable ({e}), falling back to sh"),
+        }
 
-        match status {
-            Ok(_) => info!("debug shell exited — respawning"),
+        match process::Command::new(SH_CMD).status() {
+            Ok(_) => info!("sh exited — respawning"),
             Err(e) => {
-                warn!("bash unavailable ({e}), falling back to sh");
-                match process::Command::new(SH_CMD).status() {
-                    Ok(_) => info!("sh exited — respawning"),
-                    Err(e) => {
-                        error!("sh also unavailable ({e}) — sleeping before retry");
-                        thread::sleep(Duration::from_secs(FATAL_ERROR_SLEEP_SECS));
-                    }
-                }
+                error!("sh also unavailable ({e}) — sleeping before retry");
+                thread::sleep(Duration::from_secs(FATAL_ERROR_SLEEP_SECS));
             }
         }
     }

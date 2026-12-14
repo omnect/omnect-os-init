@@ -2,10 +2,9 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::error::FilesystemError;
+use crate::runtime_deps::{MKFS_EXT4_CMD, TUNE2FS_CMD};
 
 const EXT4_FSTYPE: &str = "ext4";
-const MKFS_EXT4_CMD: &str = "/sbin/mkfs.ext4";
-const TUNE2FS_CMD: &str = "/sbin/tune2fs";
 const MKFS_FORCE_FLAG: &str = "-F";
 const MKFS_QUIET_FLAG: &str = "-q";
 const TUNE2FS_MAX_MOUNT_COUNT_FLAG: &str = "-c";

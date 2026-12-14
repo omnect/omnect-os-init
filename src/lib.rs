@@ -29,6 +29,12 @@ pub mod mode;
 pub mod partition;
 pub mod recovery;
 pub mod runtime;
+mod runtime_deps;
+
+// The binary starts the shells.
+#[cfg(not(feature = "release-image"))]
+pub use crate::runtime_deps::BASH_CMD;
+pub use crate::runtime_deps::SH_CMD;
 
 // Re-export main types for convenience
 #[cfg(any(test, feature = "test-utils"))]

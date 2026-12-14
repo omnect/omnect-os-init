@@ -28,8 +28,6 @@ pub use self::mount::{
     FsType, MountOptions, MountPoint, is_path_mounted, mount, mount_bind, mount_bind_private,
     mount_tmpfs, umount,
 };
-#[cfg(feature = "factory-reset")]
-pub(crate) use self::overlayfs::CP_CMD;
 pub(crate) use self::overlayfs::paths;
 pub use self::overlayfs::{
     mount_points, setup_data_overlay, setup_etc_overlay, setup_raw_rootfs_mount,

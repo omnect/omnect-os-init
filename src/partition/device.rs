@@ -23,12 +23,11 @@ use nix::sys::stat::{major, makedev, minor};
 
 use crate::config::CmdlineConfig;
 use crate::partition::{PartitionError, Result};
+#[cfg(feature = "grub")]
+use crate::runtime_deps::BLKID_CMD;
 
 const DEVICE_WAIT_TIMEOUT_SECS: u64 = 30;
 const DEVICE_POLL_INTERVAL_MS: u64 = 100;
-
-#[cfg(feature = "grub")]
-const BLKID_CMD: &str = "/sbin/blkid";
 
 /// Block devices by device number, each a link to the device's sysfs
 /// directory.

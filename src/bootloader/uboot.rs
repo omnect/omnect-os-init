@@ -7,12 +7,7 @@ use std::process::Command;
 
 use crate::bootloader::{BootEnv, BootEnvKey, Result};
 use crate::error::BootEnvError;
-
-/// Command to read U-Boot environment variables
-const FW_PRINTENV_CMD: &str = "/bin/fw_printenv";
-
-/// Command to write U-Boot environment variables
-const FW_SETENV_CMD: &str = "/bin/fw_setenv";
+use crate::runtime_deps::{FW_PRINTENV_CMD, FW_SETENV_CMD};
 
 /// U-Boot boot environment implementation
 ///

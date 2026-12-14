@@ -10,11 +10,7 @@ use std::time::Instant;
 use crate::error::FilesystemError;
 use crate::filesystem::{FsType, Result};
 use crate::logging::{KmsgRatelimitGuard, disable_kmsg_ratelimit, output_tail};
-
-/// fsck command — util-linux wrapper that dispatches to fsck.ext4 / fsck.fat
-/// based on the -t argument. Requires e2fsprogs-e2fsck in the initramfs image
-/// to provide the fsck.ext4 backend.
-const FSCK_CMD: &str = "/sbin/fsck";
+use crate::runtime_deps::FSCK_CMD;
 
 /// Always pass -y (auto-repair): this binary runs unattended in initramfs.
 const FSCK_AUTO_REPAIR_FLAG: &str = "-y";
