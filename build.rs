@@ -138,7 +138,13 @@ fn generate_runtime_deps(out_dir: &Path) {
     write_file(&out_dir.join("runtime_deps.rs"), &code);
     write_file(&out_dir.join(RUNTIME_DEPS), &manifest);
     if let Ok(dest) = env::var(RUNTIME_DEPS_OUT_ENV) {
-        write_file(Path::new(&dest), &manifest);
+        // A build with other features, or a removed copy, has to write it
+        // again. An unchanged copy is not written, or its new mtime would run
+        // this script again on every build.
+        println!("cargo:rerun-if-changed={dest}");
+        if fs::read_to_string(&dest).ok().as_deref() != Some(manifest.as_str()) {
+            write_file(Path::new(&dest), &manifest);
+        }
     }
 }
 
