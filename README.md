@@ -290,41 +290,24 @@ value that is not a number is ignored with a cargo warning.
 
 ## Runtime Dependencies
 
-The init calls these tools and reads these files from the initramfs image. The
-image recipe has to install them, or the step that needs them fails at run
-time. The paths are the `*_CMD` and `*_SOURCE` constants in the source, plus
-files the called tools need.
+The init calls tools and reads files from the initramfs image. The image
+recipe has to install them, or the step that needs them fails at run time.
 
-| Tool or file | Needed by | Yocto package |
-|--------------|-----------|---------------|
-| `fsck` | `core` | `util-linux-fsck` |
-| `fsck.ext4` backend (`e2fsck`) | `core` | `e2fsprogs-e2fsck` |
-| `fsck.vfat` backend | `core` (boot partition) | `dosfstools` |
-| `blkid` | `core` | `util-linux-blkid` |
-| `gzip`, `gunzip` | `core` (fsck output in the bootloader env) | `busybox` |
-| `base64`, `cp` | `core` | `coreutils` |
-| `bash` | debug shell | `bash` |
-| `sh` | emergency shell, fallback of the debug shell, shell of the `omnect` user for `scp` | `bash` |
-| `grub-editenv` | `grub` | `grub-editenv` |
-| `fw_printenv`, `fw_setenv` | `uboot` | `libubootenv-bin` |
-| `/etc/fw_env.config` | `uboot` | `libubootenv` |
-| `mkfs.ext4`, `tune2fs` | `factory-reset`, `flash-mode-1` | `e2fsprogs-mke2fs`, `e2fsprogs-tune2fs` |
-| `sync` | `factory-reset`, `resize-data` | `coreutils` |
-| `sgdisk`, `parted`, `resize2fs` | `resize-data` | `gptfdisk`, `parted`, `e2fsprogs-resize2fs` |
-| `sfdisk` | `flash-mode-1` | `util-linux-sfdisk` |
-| `e2image` | `flash-mode-1` | `e2fsprogs` |
-| `fatlabel` | `flash-mode-1` with `grub` | `dosfstools` |
-| `efibootmgr` | `flash-mode-1`, `flash-mode-2`, `flash-mode-3` on EFI machines | `efibootmgr` |
+[`runtime-deps`](runtime-deps) lists each of them with the features that need
+it. build.rs generates the path constants from it, so the code can only call a
+listed tool, and the compiler rejects a constant used under other features than
+listed. build.rs also writes the entries of the enabled features to
+`$OUT_DIR/runtime-deps`, and to the path in `OMNECT_OS_INIT_RUNTIME_DEPS_OUT`
+if set. The image build checks the initramfs against that file.
+
+The init also needs these, which are not files:
+
+| Need | Needed by | Provided by |
+|------|-----------|-------------|
 | `efivarfs` filesystem | `flash-mode-1`, `flash-mode-2`, `flash-mode-3` on EFI machines | kernel (`CONFIG_EFIVAR_FS`) |
-| `/etc/omnect/grubenv.in` | `flash-mode-1` with `grub` | `grub-env` |
-| `/etc/omnect/uboot-env.bin` | `flash-mode-1` with `uboot` | image recipe (`add_uboot_env`) |
-| `/sbin/ip` | `flash-mode-2`, `flash-mode-3` | `busybox` |
-| `/sbin/dhcpcd` | `flash-mode-2`, `flash-mode-3` | `dhcpcd`, `base-passwd` for its system user |
-| `/sbin/dropbear`, `scp` | `flash-mode-2` | `dropbear` |
-| `omnect` user and `/home/omnect` | `flash-mode-2` | image recipe (`inherit omnect_user`) |
 | `devpts` filesystem | `flash-mode-2` | kernel (`CONFIG_UNIX98_PTYS`) |
-| `/usr/bin/curl` | `flash-mode-3` | `curl` |
-| CA certificates | `flash-mode-3`, checked only with `rtc` | `ca-certificates` |
+| `omnect` user | `flash-mode-2` | image recipe (`inherit omnect_user`) |
+| system user of `dhcpcd` | `flash-mode-2`, `flash-mode-3` | `base-passwd` |
 
 With `early-modules`, the init also reads files from the rootfs, see
 [Early module load](docs/usage.md#early-module-load).

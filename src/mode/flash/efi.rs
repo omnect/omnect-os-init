@@ -11,8 +11,8 @@ use crate::error::FlashError;
 use crate::filesystem::{FsType, MountOptions, MountPoint, is_path_mounted, mount};
 use crate::mode::flash::{scratch_mounts, with_mount};
 use crate::partition::layout::PARTITION_NUM_BOOT;
+use crate::runtime_deps::EFIBOOTMGR_CMD;
 
-const EFIBOOTMGR_CMD: &str = "/sbin/efibootmgr";
 const EFI_BOOT_ENTRY_LABEL: &str = "omnect_os";
 const EFI_LOADER_PATH: &str = r"\EFI\BOOT\bootx64.efi";
 const EFI_ENTRY_DUMP_FILE: &str = "EFI/BOOT/efibootmgr_entry";

@@ -4,10 +4,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::error::{FactoryResetError, Result};
-use crate::filesystem::CP_CMD;
 use crate::mode::factory_reset::CONTEXT_SEPARATOR;
-
-const SYNC_CMD: &str = "/bin/sync";
+use crate::runtime_deps::{CP_CMD, SYNC_CMD};
 
 /// Result of a restore pass over the full preserve list.
 pub enum RestoreResult {

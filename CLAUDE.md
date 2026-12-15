@@ -39,6 +39,10 @@ README.md lists the features; docs/usage.md describes device behaviour.
 - New filesystem paths are `const` values, not inline literals. Mount
   points relative to the rootfs are in
   `filesystem::overlayfs::mount_points`.
+- A tool or file the initramfs has to contain goes into `runtime-deps`,
+  with the features that need it. build.rs generates its constant in
+  `runtime_deps`; `tests/runtime_deps.rs` rejects a tool path literal in
+  `src/`.
 - Adding a `BootMode` variant:
   1. Add its keys to `BootEnvKey` and `as_str()`.
   2. Add the variant and read the keys in `BootMode::detect_with()`. The

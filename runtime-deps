@@ -1,0 +1,55 @@
+# Tools and files the init needs in the initramfs.
+#
+# build.rs generates a path constant for each entry that names one, gated by
+# the entry's condition, so the code can only call a tool listed here. It also
+# writes the entries of the enabled features to $OUT_DIR/runtime-deps, which
+# the image build checks against the initramfs content.
+#
+# <constant> <kind> <condition> <path>
+#
+# constant   name of the generated constant, or "-" for a file the init does
+#            not use itself, e.g. a helper that a called tool runs
+# kind       exec (executable file), file (regular file) or dir (directory)
+# condition  features that need the entry: "a+b" needs both, "a|b" either,
+#            "!a" needs a disabled; "+" binds stronger than "|"
+
+FSCK_CMD            exec  core                          /sbin/fsck
+-                   exec  core                          /sbin/fsck.ext4
+-                   exec  core                          /sbin/fsck.vfat
+GZIP_CMD            exec  core                          /bin/gzip
+GUNZIP_CMD          exec  core                          /bin/gunzip
+BASE64_CMD          exec  core                          /bin/base64
+CP_CMD              exec  core                          /bin/cp
+SH_CMD              exec  core                          /bin/sh
+BASH_CMD            exec  !release-image                /bin/bash
+
+BLKID_CMD           exec  grub                          /sbin/blkid
+GRUB_EDITENV_CMD    exec  grub                          /bin/grub-editenv
+
+FW_PRINTENV_CMD     exec  uboot                         /bin/fw_printenv
+FW_SETENV_CMD       exec  uboot                         /bin/fw_setenv
+-                   file  uboot                         /etc/fw_env.config
+
+MKFS_EXT4_CMD       exec  factory-reset|flash-mode-1    /sbin/mkfs.ext4
+TUNE2FS_CMD         exec  factory-reset|flash-mode-1    /sbin/tune2fs
+SYNC_CMD            exec  factory-reset|resize-data     /bin/sync
+
+SGDISK_CMD          exec  resize-data+gpt               /sbin/sgdisk
+PARTED_CMD          exec  resize-data                   /sbin/parted
+RESIZE2FS_CMD       exec  resize-data                   /sbin/resize2fs
+
+SFDISK_CMD          exec  flash-mode-1                  /sbin/sfdisk
+E2IMAGE_CMD         exec  flash-mode-1                  /sbin/e2image
+FATLABEL_CMD        exec  flash-mode-1+grub             /usr/sbin/fatlabel
+GRUBENV_SOURCE      file  flash-mode-1+grub             /etc/omnect/grubenv.in
+UBOOT_ENV_SOURCE    file  flash-mode-1+uboot            /etc/omnect/uboot-env.bin
+EFIBOOTMGR_CMD      exec  flash-mode+grub               /sbin/efibootmgr
+
+IP_CMD              exec  flash-mode-network            /sbin/ip
+DHCPCD_CMD          exec  flash-mode-network            /sbin/dhcpcd
+DROPBEAR_CMD        exec  flash-mode-2                  /sbin/dropbear
+-                   exec  flash-mode-2                  /usr/bin/scp
+-                   exec  flash-mode-2                  /bin/sh
+OMNECT_HOME         dir   flash-mode-2                  /home/omnect
+CURL_CMD            exec  flash-mode-3                  /usr/bin/curl
+-                   file  flash-mode-3+rtc              /etc/ssl/certs/ca-certificates.crt

@@ -14,9 +14,7 @@ use crate::bootloader::{
 use crate::error::BootEnvError;
 use crate::filesystem::FsckExitCode;
 use crate::partition::PartitionName;
-
-/// Command name for GRUB environment manipulation
-const GRUB_EDITENV_CMD: &str = "/bin/grub-editenv";
+use crate::runtime_deps::GRUB_EDITENV_CMD;
 
 /// Path to the boot partition mount point
 const BOOT_DIR_PATH: &str = "/rootfs/boot";

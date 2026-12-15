@@ -4,11 +4,7 @@ use std::io::Write as _;
 use std::process::{Command, Stdio};
 
 use crate::filesystem::FsckExitCode;
-
-const GZIP_CMD: &str = "/bin/gzip";
-const GUNZIP_CMD: &str = "/bin/gunzip";
-/// busybox base64 applet lives under /bin, not /usr/bin
-const BASE64_CMD: &str = "/bin/base64";
+use crate::runtime_deps::{BASE64_CMD, GUNZIP_CMD, GZIP_CMD};
 
 /// Encode fsck result for storage in the bootloader environment.
 ///

@@ -13,6 +13,7 @@ use std::{
 use lzma_rust2::xz_uncompressed_size;
 use sha2::{Digest, Sha256};
 
+use crate::runtime_deps::CURL_CMD;
 use crate::{
     bootloader::sync_filesystems,
     error::FlashError,
@@ -32,7 +33,6 @@ use crate::{
     partition::PartitionName,
 };
 
-const CURL_CMD: &str = "/usr/bin/curl";
 /// `--globoff`: brackets and braces in a URL are literal characters.
 const CURL_FLAGS: [&str; 4] = ["--fail", "--no-progress-meter", "--location", "--globoff"];
 const CURL_CONNECT_TIMEOUT_FLAG: &str = "--connect-timeout";

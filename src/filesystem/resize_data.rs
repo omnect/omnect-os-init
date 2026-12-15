@@ -10,12 +10,9 @@ use std::process::Command;
 use crate::error::{ResizeDataError, Result};
 use crate::filesystem::{FsType, check_filesystem};
 use crate::partition::PartitionName;
-
 #[cfg(feature = "gpt")]
-const SGDISK_CMD: &str = "/sbin/sgdisk";
-const PARTED_CMD: &str = "/sbin/parted";
-const RESIZE2FS_CMD: &str = "/sbin/resize2fs";
-const SYNC_CMD: &str = "/bin/sync";
+use crate::runtime_deps::SGDISK_CMD;
+use crate::runtime_deps::{PARTED_CMD, RESIZE2FS_CMD, SYNC_CMD};
 
 #[cfg(feature = "gpt")]
 const SGDISK_MOVE_BACKUP_HEADER: &str = "-e";

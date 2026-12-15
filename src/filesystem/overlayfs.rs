@@ -16,8 +16,7 @@ use crate::error::FilesystemError;
 use crate::filesystem::{
     FsType, MountOptions, MountPoint, Result, mount, mount_bind, mount_bind_private,
 };
-/// cp command for copying directory contents
-pub(crate) const CP_CMD: &str = "/bin/cp";
+use crate::runtime_deps::CP_CMD;
 
 /// The kernel ignores the mount source for overlayfs, but the mount syscall
 /// requires a non-empty string. Using the literal "overlay" is conventional
