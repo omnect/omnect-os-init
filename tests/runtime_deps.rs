@@ -23,6 +23,32 @@ fn tool_paths_come_from_runtime_deps() {
     );
 }
 
+#[test]
+fn module_with_test_in_its_name_is_scanned() {
+    let text = "mod attestation {\n    const A: &str = \"/bin/a\";\n}\n";
+    assert_eq!(tool_paths(text), [(2, "const A: &str = \"/bin/a\";")]);
+}
+
+#[test]
+fn test_module_is_skipped_up_to_its_end() {
+    for cfg in ["#[cfg(test)]", "#[cfg(all(test, feature = \"grub\"))]"] {
+        for module in [
+            "mod checks {",
+            "pub mod checks {",
+            "pub(crate) mod checks {",
+        ] {
+            let text = format!(
+                "{cfg}\n{module}\n    const A: &str = \"/bin/a\";\n    const B: char = '{{';\n}}\nconst C: &str = \"/bin/c\";\n"
+            );
+            assert_eq!(
+                tool_paths(&text),
+                [(6, "const C: &str = \"/bin/c\";")],
+                "{cfg} {module}"
+            );
+        }
+    }
+}
+
 fn scan(dir: &Path, found: &mut Vec<String>) {
     let mut entries: Vec<_> = fs::read_dir(dir)
         .unwrap()
@@ -38,22 +64,34 @@ fn scan(dir: &Path, found: &mut Vec<String>) {
     }
 }
 
-/// Reports each tool path literal outside comments and test modules.
 fn scan_file(path: &Path, found: &mut Vec<String>) {
     let text = fs::read_to_string(path).unwrap();
-    // Brace depth while inside a test module.
-    let mut test_depth: Option<i32> = None;
+    for (line, code) in tool_paths(&text) {
+        found.push(format!("{}:{line}: {code}", path.display()));
+    }
+}
+
+/// Returns line number and code of each tool path literal outside comments and
+/// test modules.
+fn tool_paths(text: &str) -> Vec<(usize, &str)> {
+    let mut found = Vec::new();
+    // Closing line of the test module the scan is in. rustfmt puts it at the
+    // indentation of the `mod` line.
+    let mut module_end: Option<String> = None;
+    let mut previous = "";
     for (i, line) in text.lines().enumerate() {
         let code = line.trim_start();
-        if let Some(depth) = test_depth.as_mut() {
-            *depth += brace_balance(line);
-            if *depth <= 0 {
-                test_depth = None;
+        let after_test_cfg = is_test_cfg(previous);
+        previous = code;
+        if let Some(end) = &module_end {
+            if line == end {
+                module_end = None;
             }
             continue;
         }
-        if is_test_module(code) {
-            test_depth = Some(brace_balance(line));
+        if after_test_cfg && code.contains("mod ") && code.ends_with('{') {
+            let indent = &line[..line.len() - code.len()];
+            module_end = Some(format!("{indent}}}"));
             continue;
         }
         if code.starts_with("//") {
@@ -61,23 +99,14 @@ fn scan_file(path: &Path, found: &mut Vec<String>) {
         }
         let is_tool_path = TOOL_DIRS.iter().any(|dir| line.contains(dir));
         if is_tool_path && !ALLOWED.iter().any(|allowed| line.contains(allowed)) {
-            found.push(format!("{}:{}: {code}", path.display(), i + 1));
+            found.push((i + 1, code));
         }
     }
+    assert!(module_end.is_none(), "end of a test module not found");
+    found
 }
 
-fn is_test_module(code: &str) -> bool {
-    let code = code.strip_prefix("pub(crate) ").unwrap_or(code);
-    code.strip_prefix("mod ")
-        .is_some_and(|rest| rest.ends_with('{') && rest.contains("test"))
-}
-
-fn brace_balance(line: &str) -> i32 {
-    line.chars()
-        .map(|c| match c {
-            '{' => 1,
-            '}' => -1,
-            _ => 0,
-        })
-        .sum()
+/// `cfg(any(test, ...))` does not count: that code can be in the init.
+fn is_test_cfg(code: &str) -> bool {
+    code == "#[cfg(test)]" || code.starts_with("#[cfg(all(test,")
 }
